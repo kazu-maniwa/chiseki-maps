@@ -84,6 +84,7 @@
   #btnSeido.on { background:#00796b; color:#fff; border-color:#00796b; font-weight:700; }
   #btnPower.on { background:#37474f; color:#fff; border-color:#37474f; font-weight:700; }
   #btnTracks.on { background:#9c5700; color:#fff; border-color:#9c5700; font-weight:700; }
+  #btnArbLayer.on { background:#e65100; color:#fff; border-color:#e65100; font-weight:700; }
   #legendTracks { position:absolute; left:10px; bottom:calc(42px + env(safe-area-inset-bottom)); z-index:6; display:none; background:rgba(255,255,255,.76); border:1px solid rgba(120,120,120,.7); border-radius:8px; padding:4px 7px; font-size:11px; line-height:1.5; color:#222; box-shadow:0 1px 4px rgba(0,0,0,.25); max-width:min(196px, 50vw); }
   #legendTracks.on { display:block; }
   #legendTracks .lg-t { font-weight:700; font-size:11.5px; cursor:pointer; }
@@ -161,6 +162,7 @@
   <button id="btnSeido">精度色分け OFF</button>
   <button id="btnPower">送電線 OFF</button>
   <button id="btnTracks">作業道 OFF</button>
+  <button id="btnArbLayer">任意座標 OFF</button>
   <button id="btnArb">位置合わせ</button>
   <button id="btnJump">🎯 座標ジャンプ</button>
   <span class="dsize">データ量：約10.7MB</span>
@@ -197,7 +199,7 @@
 
 <div id="arbPanel">
   <header>位置合わせ（任意座標の図郭） <button id="btnCloseArb">閉じる</button></header>
-  <div class="arb-note">任意座標系のため本体の地籍に収録できなかった図郭（45図郭・17,894筆）です。全図郭をプリセットで仮配置済み（オレンジ破線）です。「目安・要調整」の図郭は位置が大きくずれている場合があります。「再配置」で道・川や航空写真に目合わせして位置を決められます。配置はこの端末に保存されます。</div>
+  <div class="arb-note">任意座標系のため本体の地籍に収録できなかった図郭（45図郭・17,894筆）です。全図郭をプリセットで仮配置済み（オレンジ破線）ですが、初期表示はOFFです。上部の「任意座標 OFF」ボタンをタップすると表示されます。「目安・要調整」の図郭は位置が大きくずれている場合があります。「再配置」で道・川や航空写真に目合わせして位置を決められます。配置はこの端末に保存されます。</div>
   <div id="arblist"></div>
 </div>
 
@@ -460,6 +462,7 @@ let photoOn = false;
 let seidoOn = false; /* 精度区分の色分け表示（初期OFF） */
 let powerOn = false; /* OSM送電線レイヤー表示（初期OFF・OFF時は描画処理を一切しない） */
 let tracksOn = false; /* OSM作業道レイヤー表示（初期OFF・OFF時は描画処理を一切しない） */
+let arbOn = false; /* 任意座標図郭（位置合わせ図郭）表示（初期OFF・OFF時は描画・タップ判定をしない。位置合わせ作業中は別途表示） */
 const tileCache = new Map(); /* 航空写真タイルのセッション内キャッシュ: key "z/x/y" -> Image | null(取得失敗) */
 let userPts = [];
 try { userPts = JSON.parse(localStorage.getItem("chiseki_maniwa_user_points")||"[]"); } catch(e){ userPts = []; }
@@ -554,8 +557,8 @@ function draw(){
     for(const f of vis){ if(!f._c) continue; const s=toScreen(f._c[1],f._c[0]);
       if(s[0]<-30||s[0]>W+30||s[1]<-10||s[1]>H+10) continue; ctx.fillText(f.properties["地番"], s[0], s[1]+4); } }
 
-  /* arbitrary-coordinate groups placed by preset or by the user — 地籍より上 */
-  drawArbPlaced();
+  /* arbitrary-coordinate groups placed by preset or by the user — 地籍より上。初期OFF、任意座標ON時のみ描画 */
+  if(arbOn) drawArbPlaced();
 
   /* OSM作業道レイヤー — 地籍より上、送電線・中心線・ポイントより下。OFF時は呼ばれない */
   if(tracksOn && TRACKS) drawTracks();
@@ -874,7 +877,7 @@ function handleTap(sx,sy){ const ll=toLatLon(sx,sy), lat=ll[0], lon=ll[1];
     document.getElementById("infoMove").onclick=function(){ info.style.display="none"; startMove(hitI); };
     document.getElementById("infoDel").onclick=function(){ openConfirm("「"+p.name+"」を削除しますか？","削除",function(){ userPts.splice(hitI,1); savePts(); renderList(); draw(); info.style.display="none"; }); };
     return; }
-  const ah = hitArb(lat, lon);
+  const ah = arbOn ? hitArb(lat, lon) : null;
   if(ah){ selected=null; draw();
     showInfo("<h3>" + esc(ah.o || "") + " " + esc(ah.b || "") + "</h3>" +
       '<span class="warn">※位置合わせした図郭（目合わせ・公図ベース）。位置は概略であり境界の確定には使えません。</span>');
@@ -1090,6 +1093,8 @@ btnTracks.onclick=()=>{ tracksOn=!tracksOn; btnTracks.classList.toggle("on",trac
   stackLegends();
   if(tracksOn && !TRACKS) showToast("作業道データを読み込めませんでした");
   draw(); };
+const btnArbLayer=document.getElementById("btnArbLayer");
+btnArbLayer.onclick=()=>{ arbOn=!arbOn; btnArbLayer.classList.toggle("on",arbOn); btnArbLayer.textContent=arbOn?"任意座標 ON":"任意座標 OFF"; draw(); };
 document.getElementById("btnClosePanel").onclick=()=>panel.classList.remove("open");
 function renderList(){ const el=document.getElementById("plist"); let html="";
   const item=(p,i,preset,prev)=>'<div class="pitem"><div class="meta"><div class="nm">'+(preset?"🟠 ":ptIcon(p))+esc(p.name)+'</div>'+p.lat.toFixed(6)+", "+p.lon.toFixed(6)+(p.ele?" / 標高"+p.ele+"m":"")+(p.type?"<br>種別："+typeName(p)+(p.type==="tree" && !(+p.th>0) ? "（樹高未入力）" : ""):"")+(p.acc!=null?"／推定精度 ±"+p.acc+" m":"")+(p.fixes?"<br>平均化："+(p.avgSec||0)+"秒・採用 "+p.fixes+" 件":"")+(prev?'<br>前の点から '+distXY(prev.lat, prev.lon, p.lat, p.lon).toFixed(1)+' m':'')+'<br>'+xyText(p.lat,p.lon)+ptTreeHtml(p, preset?PRESET:userPts, i)+'</div><button data-go="'+(preset?"pre":"usr")+i+'">移動</button>'+(preset?"":'<button data-edit="'+i+'">編集</button><button data-fix="'+i+'">位置を直す</button><button data-del="'+i+'">削除</button>')+'</div>';
@@ -1469,7 +1474,7 @@ document.getElementById("pbOk").onclick = function(){
   saveArbTransforms();
   const g = arbGroupByFile(placing.file); if(g){ g._wk = null; g._world = null; }
   endPlace();
-  showToast("位置合わせを保存しました。通常表示ではオレンジの破線で描かれます");
+  showToast("位置合わせを保存しました。「任意座標 ON」でオレンジの破線表示になります");
 };
 document.getElementById("pbCancel").onclick = function(){ endPlace(); showToast("位置合わせをキャンセルしました"); };
 
